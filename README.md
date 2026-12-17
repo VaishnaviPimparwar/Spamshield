@@ -1,4 +1,5 @@
 # 🛡️ SpamShield: ML Spam Detection Service
+Live link : https://spamshield-r54b.onrender.com/
 
 Paste an SMS or email, get **Spam / Not Spam** with a confidence score.
 Built with scikit-learn, FastAPI, Docker and GitHub Actions CI/CD.
