@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpamShield</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#6366f1; --ok:#22c55e; --bad:#ef4444; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); display:flex; justify-content:center; padding:40px 16px; }
+  .wrap { width:100%; max-width:640px; }
+  h1 { margin:0 0 4px; } p.sub { color:var(--muted); margin:0 0 24px; }
+  textarea { width:100%; height:150px; padding:14px; border-radius:12px; border:1px solid #334155; background:var(--card); color:var(--text); font-size:15px; resize:vertical; }
+  button { margin-top:12px; padding:12px 24px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-size:15px; cursor:pointer; }
+  button:disabled { opacity:.6; }
+  .samples { margin-top:14px; display:flex; gap:8px; flex-wrap:wrap; }
+  .chip { background:var(--card); border:1px solid #334155; color:var(--muted); padding:6px 12px; border-radius:20px; font-size:13px; cursor:pointer; margin:0; }
+  #result { margin-top:24px; padding:20px; border-radius:12px; background:var(--card); display:none; }
+  .label { font-size:26px; font-weight:700; }
+  .bar { height:10px; border-radius:6px; background:#334155; margin-top:12px; overflow:hidden; }
+  .fill { height:100%; width:0; transition:width .5s; }
+  .meta { display:flex; justify-content:space-between; font-size:13px; margin-top:6px; color:var(--muted); }
+  #err { color:var(--bad); }
+  #stats { margin-top:28px; color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🛡️ SpamShield</h1>
+  <p class="sub">Paste an SMS or email. Get an instant spam verdict.</p>
+  <textarea id="text" maxlength="5000" placeholder="Type or paste a message here..."></textarea>
+  <div class="meta"><span id="err"></span><span id="count">0 / 5000</span></div>
+  <button id="btn">Check message</button>
+  <div class="samples">
+    <button class="chip" data-t="WINNER!! You have won a £1000 prize. Call 09061701461 now to claim. T&Cs apply.">Spam example</button>
+    <button class="chip" data-t="Hey, are we still meeting for lunch tomorrow at 1?">Normal example</button>
+  </div>
+  <div id="result">
+    <div class="label" id="label"></div>
+    <div id="conf" style="color:var(--muted);margin-top:4px"></div>
+    <div class="bar"><div class="fill" id="fill"></div></div>
+  </div>
+  <div id="stats"></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+document.querySelectorAll(".chip").forEach(c => c.onclick = () => { $("text").value = c.dataset.t; $("text").dispatchEvent(new Event("input")); });
+
+const MIN = 3, MAX = 5000;
+
+$("text").addEventListener("input", () => {
+  $("count").textContent = $("text").value.length + " / " + MAX;
+  $("err").textContent = "";
+});
+
+function validate(text) {
+  if (!text) return "Please enter a message.";
+  if (text.length < MIN) return "Message is too short (minimum " + MIN + " characters).";
+  if (text.length > MAX) return "Message is too long (maximum " + MAX + " characters).";
+  if (!/[A-Za-z\u0900-\u097F]/.test(text)) return "Message must contain some text, not only numbers or symbols.";
+  return "";
+}
+
+$("btn").onclick = async () => {
+  const text = $("text").value.replace(/\s+/g, " ").trim();
+  const problem = validate(text);
+  if (problem) { $("err").textContent = problem; $("result").style.display = "none"; return; }
+
+  $("btn").disabled = true;
+  $("btn").textContent = "Checking...";
+  try {
+    const r = await fetch("/predict", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({text}) });
+    const d = await r.json();
+    if (!r.ok) { $("err").textContent = d.detail || "Request failed."; $("result").style.display = "none"; }
+    else {
+      const color = d.is_spam ? "var(--bad)" : "var(--ok)";
+      $("result").style.display = "block";
+      $("label").textContent = (d.is_spam ? "🚨 " : "✅ ") + d.label;
+      $("label").style.color = color;
+      $("conf").textContent = "Confidence: " + (d.confidence * 100).toFixed(1) + "%";
+      $("fill").style.background = color;
+      $("fill").style.width = (d.confidence * 100) + "%";
+    }
+  } catch (e) {
+    $("err").textContent = "Cannot reach the server. Is it running?";
+  }
+  $("btn").disabled = false;
+  $("btn").textContent = "Check message";
+};
+
+fetch("/metrics").then(r => r.json()).then(m => {
+  $("stats").textContent = `Model accuracy: ${(m.accuracy*100).toFixed(1)}% | Precision: ${(m.precision*100).toFixed(1)}% | Recall: ${(m.recall*100).toFixed(1)}%`;
+});
+</script>
+</body>
+</html>
